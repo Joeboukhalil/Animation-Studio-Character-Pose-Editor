@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multiple Characters Editor</title>
+<style>
+body {
+    margin: 0;
+    background: #222;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+}
+
+#editor-container {
+    position: relative;
+    width: 90vw;
+    max-width: 900px;
+    height: 70vh;
+    background: #333;
+    border: 2px solid #555;
+    border-radius: 10px;
+    touch-action: none;
+    overflow: hidden;
+}
+
+#editor {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+.part {
+    position: absolute;
+    touch-action: none;
+    user-select: none;
+    transform-origin: top center;
+}
+
+.head { width: 80px; height: 80px; background: #f4d9b6; border-radius: 50%; }
+.body { width: 60px; height: 150px; background: #7894ff; border-radius: 20px; }
+
+.arm { width: 25px; height: 120px; background: #f4d9b6; border-radius: 20px; }
+.leg { width: 30px; height: 150px; background: #3333ff; border-radius: 20px; }
+
+.control {
+    position: absolute;
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.3);
+    z-index: 10;
+    touch-action: none;
+    cursor: grab;
+}
+
+#controls {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+button, input[type="file"] {
+    padding: 10px 15px;
+    font-size: 16px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<div id="editor-container">
+    <div id="editor">
+        <!-- Character 1 -->
+        <div id="char1-head" class="part head"></div>
+        <div id="char1-body" class="part body"></div>
+        <div id="char1-arm-left" class="part arm"></div>
+        <div id="char1-arm-right" class="part arm"></div>
+        <div id="char1-leg-left" class="part leg"></div>
+        <div id="char1-leg-right" class="part leg"></div>
+
+        <!-- Character 2 -->
+        <div id="char2-head" class="part head"></div>
+        <div id="char2-body" class="part body"></div>
+        <div id="char2-arm-left" class="part arm"></div>
+        <div id="char2-arm-right" class="part arm"></div>
+        <div id="char2-leg-left" class="part leg"></div>
+        <div id="char2-leg-right" class="part leg"></div>
+    </div>
+</div>
+
+<div id="controls">
+    <input type="file" id="bgUpload" accept="image/*">
+    <button id="downloadBtn">Download Scene</button>
+    <button id="backBtn">Back to Editor</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+const editor = document.getElementById("editor");
+let controls = [];
+let activePart = null;
+let action = '';
+let offset = {x:0,y:0};
+
+// Define characters
+const characters = [
+    ['char1-head','char1-body','char1-arm-left','char1-arm-right','char1-leg-left','char1-leg-right'],
+    ['char2-head','char2-body','char2-arm-left','char2-arm-right','char2-leg-left','char2-leg-right']
+];
+
+// Set initial positions for two characters to fit the editor
+function initPositions(){
+    const editorRect = editor.getBoundingClientRect();
+    const charWidth = 120; // approximate width
+    const charHeight = 320; // approximate height
+
+    // Character 1
+    document.getElementById('char1-head').style.left = '80px';
+    document.getElementById('char1-head').style.top = '20px';
+    document.getElementById('char1-body').style.left = '90px';
+    document.getElementById('char1-body').style.top = '100px';
+    document.getElementById('char1-arm-left').style.left = '50px';
+    document.getElementById('char1-arm-left').style.top = '110px';
+    document.getElementById('char1-arm-right').style.left = '150px';
+    document.getElementById('char1-arm-right').style.top = '110px';
+    document.getElementById('char1-leg-left').style.left = '85px';
+    document.getElementById('char1-leg-left').style.top = '230px';
+    document.getElementById('char1-leg-right').style.left = '125px';
+    document.getElementById('char1-leg-right').style.top = '230px';
+
+    // Character 2
+    document.getElementById('char2-head').style.left = '380px';
+    document.getElementById('char2-head').style.top = '20px';
+    document.getElementById('char2-body').style.left = '390px';
+    document.getElementById('char2-body').style.top = '100px';
+    document.getElementById('char2-arm-left').style.left = '350px';
+    document.getElementById('char2-arm-left').style.top = '110px';
+    document.getElementById('char2-arm-right').style.left = '450px';
+    document.getElementById('char2-arm-right').style.top = '110px';
+    document.getElementById('char2-leg-left').style.left = '385px';
+    document.getElementById('char2-leg-left').style.top = '230px';
+    document.getElementById('char2-leg-right').style.left = '425px';
+    document.getElementById('char2-leg-right').style.top = '230px';
+}
+initPositions();
+
+// Create control points
+function createControls(){
+    controls.forEach(c => c.remove());
+    controls = [];
+
+    for(let i=0;i<2;i++){
+        const ids = characters[i];
+
+        // Middle control to move character
+        const middle = document.createElement('div');
+        middle.className='control';
+        middle.dataset.part='char'+(i+1)+'-all';
+        middle.dataset.action='moveAll';
+        editor.appendChild(middle);
+        controls.push(middle);
+
+        // Individual limb controls
+        ids.forEach(id=>{
+            const part = document.getElementById(id);
+            if(id.includes('head') || id.includes('body')){
+                const ctrl = document.createElement('div');
+                ctrl.className='control';
+                ctrl.dataset.part=id;
+                ctrl.dataset.action='rotate';
+                editor.appendChild(ctrl);
+                controls.push(ctrl);
+            } else {
+                const rotateCtrl = document.createElement('div');
+                rotateCtrl.className='control';
+                rotateCtrl.dataset.part=id;
+                rotateCtrl.dataset.action='rotate';
+                editor.appendChild(rotateCtrl);
+                controls.push(rotateCtrl);
+
+                const moveCtrl = document.createElement('div');
+                moveCtrl.className='control';
+                moveCtrl.dataset.part=id;
+                moveCtrl.dataset.action='move';
+                editor.appendChild(moveCtrl);
+                controls.push(moveCtrl);
+            }
+        });
+    }
+    updateControls();
+}
+createControls();
+
+function updateControls(){
+    controls.forEach(ctrl=>{
+        if(ctrl.dataset.action==='moveAll'){
+            const charNum = parseInt(ctrl.dataset.part.replace('char','').replace('-all','')) -1;
+            const ids = characters[charNum];
+            let xSum=0, ySum=0;
+            ids.forEach(id=>{
+                const p = document.getElementById(id);
+                xSum += p.offsetLeft + p.offsetWidth/2;
+                ySum += p.offsetTop + p.offsetHeight/2;
+            });
+            const x = xSum/ids.length - ctrl.offsetWidth/2;
+            const y = ySum/ids.length - ctrl.offsetHeight/2;
+            ctrl.style.left = x + 'px';
+            ctrl.style.top = y + 'px';
+        } else {
+            const part = document.getElementById(ctrl.dataset.part);
+            const rect = part.getBoundingClientRect();
+            const bounds = editor.getBoundingClientRect();
+            if(ctrl.dataset.action==='rotate'){
+                ctrl.style.left = rect.left + rect.width/2 - bounds.left - 12.5 + 'px';
+                ctrl.style.top = rect.top - bounds.top - 12.5 + 'px';
+            } else {
+                ctrl.style.left = rect.left + rect.width/2 - bounds.left - 12.5 + 'px';
+                ctrl.style.top = rect.top + rect.height/2 - bounds.top - 12.5 + 'px';
+            }
+        }
+    });
+}
+
+// Dragging functions
+function getPos(e){ return e.touches ? {x:e.touches[0].clientX, y:e.touches[0].clientY} : {x:e.clientX, y:e.clientY}; }
+
+function startDrag(e){
+    if(!e.target.classList.contains('control')) return;
+    activePart = e.target.dataset.part;
+    action = e.target.dataset.action;
+    const pos = getPos(e);
+    const bounds = editor.getBoundingClientRect();
+
+    if(action==='move'){
+        const p = document.getElementById(activePart);
+        offset.x = pos.x - bounds.left - p.offsetLeft;
+        offset.y = pos.y - bounds.top - p.offsetTop;
+    } else if(action==='rotate'){
+        const p = document.getElementById(activePart);
+        offset.x = p.offsetLeft + p.offsetWidth/2;
+        offset.y = p.offsetTop + p.offsetHeight/2;
+    } else if(action==='moveAll'){
+        offset.x = pos.x - bounds.left;
+        offset.y = pos.y - bounds.top;
+    }
+    e.preventDefault();
+}
+
+function drag(e){
+    if(!activePart) return;
+    const pos = getPos(e);
+    const bounds = editor.getBoundingClientRect();
+
+    if(action==='move'){
+        const p = document.getElementById(activePart);
+        p.style.left = (pos.x - bounds.left - offset.x) + 'px';
+        p.style.top = (pos.y - bounds.top - offset.y) + 'px';
+    } else if(action==='rotate'){
+        const p = document.getElementById(activePart);
+        const dx = pos.x - bounds.left - offset.x;
+        const dy = pos.y - bounds.top - offset.y;
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI - 90;
+        p.style.transform = `rotate(${angle}deg)`;
+    } else if(action==='moveAll'){
+        const charNum = parseInt(activePart.replace('char','').replace('-all','')) -1;
+        const ids = characters[charNum];
+        const dx = pos.x - bounds.left - offset.x;
+        const dy = pos.y - bounds.top - offset.y;
+        ids.forEach(id=>{
+            const p = document.getElementById(id);
+            p.style.left = p.offsetLeft + dx + 'px';
+            p.style.top = p.offsetTop + dy + 'px';
+        });
+        offset.x = pos.x - bounds.left;
+        offset.y = pos.y - bounds.top;
+    }
+    updateControls();
+    e.preventDefault();
+}
+
+function endDrag(){ activePart = null; }
+
+document.addEventListener("mousedown", startDrag);
+document.addEventListener("mousemove", drag);
+document.addEventListener("mouseup", endDrag);
+document.addEventListener("touchstart", startDrag, {passive:false});
+document.addEventListener("touchmove", drag, {passive:false});
+document.addEventListener("touchend", endDrag);
+
+// Background upload
+document.getElementById('bgUpload').addEventListener('change', e=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev){
+        editor.style.backgroundImage = `url(${ev.target.result})`;
+        editor.style.backgroundSize = 'cover';
+        editor.style.backgroundPosition = 'center';
+    }
+    reader.readAsDataURL(file);
+});
+
+// Download scene
+document.getElementById('downloadBtn').onclick = ()=>{
+    controls.forEach(c=>c.style.display='none');
+    html2canvas(editor).then(canvas=>{
+        const link = document.createElement('a');
+        link.download='scene.png';
+        link.href=canvas.toDataURL();
+        link.click();
+        controls.forEach(c=>c.style.display='block');
+    });
+};
+
+// Back to index.html
+document.getElementById('backBtn').onclick = ()=>{
+    window.location.href = 'index.html';
+};
+</script>
+</body>
+</html>

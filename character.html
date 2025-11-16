@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Character Pose Editor - Multi Points</title>
+<style>
+body {
+    margin: 0;
+    background: #222;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#editor {
+    position: relative;
+    width: 300px;
+    height: 500px;
+    background: #333;
+    border: 2px solid #555;
+    border-radius: 10px;
+    touch-action: none;
+}
+
+.part {
+    position: absolute;
+    touch-action: none;
+    user-select: none;
+    transform-origin: top center;
+}
+
+#head { width: 80px; height: 80px; background: #f4d9b6; border-radius: 50%; top: 40px; left: 110px; }
+#body { width: 60px; height: 150px; background: #7894ff; top: 120px; left: 120px; border-radius: 20px; }
+
+.arm { width: 25px; height: 120px; background: #f4d9b6; border-radius: 20px; transform-origin: top center; }
+#arm-left { top: 130px; left: 80px; }
+#arm-right { top: 130px; left: 195px; }
+
+.leg { width: 30px; height: 150px; background: #3333ff; border-radius: 20px; transform-origin: top center; }
+#leg-left { top: 260px; left: 115px; }
+#leg-right { top: 260px; left: 155px; }
+
+.control {
+    position: absolute;
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.3);
+    z-index: 10;
+    touch-action: none;
+    cursor: grab;
+}
+
+/* Buttons container */
+#buttons {
+    position: fixed;
+    bottom: 20px;
+    display: flex;
+    gap: 10px;
+}
+
+button {
+    background: #4CAF50;
+    padding: 12px 20px;
+    color: white;
+    border-radius: 10px;
+    font-size: 18px;
+    border: none;
+    cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<div id="editor">
+    <div id="head" class="part"></div>
+    <div id="body" class="part"></div>
+    <div id="arm-left" class="part arm"></div>
+    <div id="arm-right" class="part arm"></div>
+    <div id="leg-left" class="part leg"></div>
+    <div id="leg-right" class="part leg"></div>
+
+    <!-- Control points: move & rotate -->
+    <div class="control" data-part="arm-left" data-action="rotate"></div>
+    <div class="control" data-part="arm-left" data-action="move"></div>
+
+    <div class="control" data-part="arm-right" data-action="rotate"></div>
+    <div class="control" data-part="arm-right" data-action="move"></div>
+
+    <div class="control" data-part="leg-left" data-action="rotate"></div>
+    <div class="control" data-part="leg-left" data-action="move"></div>
+
+    <div class="control" data-part="leg-right" data-action="rotate"></div>
+    <div class="control" data-part="leg-right" data-action="move"></div>
+</div>
+
+<!-- Buttons -->
+<div id="buttons">
+    <button id="downloadBtn">Download Pose</button>
+    <button id="multiCharBtn">Editor</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+const editor = document.getElementById("editor");
+let activePart = null;
+let action = '';
+let offset = {x:0,y:0};
+
+const controls = document.querySelectorAll('.control');
+
+function updateControls(){
+    controls.forEach(ctrl=>{
+        const part = document.getElementById(ctrl.dataset.part);
+        const partRect = part.getBoundingClientRect();
+        const bounds = editor.getBoundingClientRect();
+
+        if(ctrl.dataset.action==='rotate'){
+            ctrl.style.left = (partRect.left + partRect.width/2 - bounds.left - 12.5) + 'px';
+            ctrl.style.top = (partRect.top - bounds.top - 12.5) + 'px';
+        }else{
+            // move point in middle
+            ctrl.style.left = (partRect.left + partRect.width/2 - bounds.left - 12.5) + 'px';
+            ctrl.style.top = (partRect.top + partRect.height/2 - bounds.top - 12.5) + 'px';
+        }
+    });
+}
+updateControls();
+
+// Utilities
+function getPos(e){
+    if(e.touches) return {x:e.touches[0].clientX, y:e.touches[0].clientY};
+    return {x:e.clientX, y:e.clientY};
+}
+
+function startDrag(e){
+    if(!e.target.classList.contains('control')) return;
+    const part = document.getElementById(e.target.dataset.part);
+    activePart = part;
+    action = e.target.dataset.action;
+
+    const partRect = part.getBoundingClientRect();
+    const bounds = editor.getBoundingClientRect();
+    const pos = getPos(e);
+
+    if(action==='move'){
+        offset.x = pos.x - partRect.left;
+        offset.y = pos.y - partRect.top;
+    }else{
+        offset.x = partRect.left + partRect.width/2 - bounds.left;
+        offset.y = partRect.top + partRect.height/2 - bounds.top;
+    }
+    e.preventDefault();
+}
+
+function drag(e){
+    if(!activePart) return;
+    const pos = getPos(e);
+    const bounds = editor.getBoundingClientRect();
+
+    if(action==='move'){
+        let x = pos.x - bounds.left - offset.x;
+        let y = pos.y - bounds.top - offset.y;
+        activePart.style.left = x+'px';
+        activePart.style.top = y+'px';
+    }else{
+        const dx = pos.x - bounds.left - offset.x;
+        const dy = pos.y - bounds.top - offset.y;
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI - 90;
+        activePart.style.transform = `rotate(${angle}deg)`;
+    }
+    updateControls();
+    e.preventDefault();
+}
+
+function endDrag(){ activePart = null; }
+
+document.addEventListener("mousedown", startDrag);
+document.addEventListener("mousemove", drag);
+document.addEventListener("mouseup", endDrag);
+
+document.addEventListener("touchstart", startDrag, {passive:false});
+document.addEventListener("touchmove", drag, {passive:false});
+document.addEventListener("touchend", endDrag);
+
+// Download without controls
+document.getElementById("downloadBtn").onclick = () => {
+    controls.forEach(c=>c.style.display='none');
+    html2canvas(editor).then(canvas=>{
+        const link = document.createElement("a");
+        link.download = "character_pose.png";
+        link.href = canvas.toDataURL();
+        link.click();
+        controls.forEach(c=>c.style.display='block');
+    });
+};
+
+// Go to multiple characters page
+document.getElementById("multiCharBtn").onclick = () => {
+    window.location.href = 'index.html';
+};
+</script>
+</body>
+</html>
